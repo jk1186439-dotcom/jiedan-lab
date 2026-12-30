@@ -1679,5 +1679,124 @@ state.maxPrice=100000;state.loading=false;
 renderHome();renderDemands();renderPublish();renderMessages();renderMine();renderBadge();moveSlider();
 })();
 </script>
+
+<style>
+.jdt-btn{min-height:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--border,#e5e7eb);background:var(--card,#fff);color:inherit;font-weight:600;cursor:pointer}
+.jdt-sec{margin:18px 0;padding:16px}
+.jdt-sec h3{margin:0 0 6px;font-size:16px}
+.jdt-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.jdt-row .input,.jdt-row select{min-height:44px}
+.jdt-bar{display:flex;align-items:center;gap:8px;margin:6px 0;width:100%;background:none;border:none;color:inherit;cursor:pointer;min-height:44px;text-align:left}
+.jdt-bar i{display:block;height:18px;border-radius:6px;background:linear-gradient(90deg,#38bdf8,#818cf8);min-width:2px}
+.jdt-table{width:100%;border-collapse:collapse;font-size:13px}
+.jdt-table th,.jdt-table td{border:1px solid var(--border,#e5e7eb);padding:8px;text-align:left;vertical-align:top}
+.jdt-best{background:rgba(56,189,248,.18);font-weight:700}
+.jdt-item{padding:10px 0;border-bottom:1px solid var(--border,#e5e7eb)}
+</style>
+<script>
+(function(){
+var btn=document.createElement('button');btn.id='jdToolsBtn';btn.className='jdt-btn';btn.textContent='决策工具';
+btn.setAttribute('aria-label','打开决策工具');
+var tb=document.querySelector('#themeBtn');tb.parentNode.insertBefore(btn,tb);
+function groups(){try{return JSON.parse(localStorage.getItem('jd-favGroups')||'{}')}catch(e){return{}}}
+function saveGroups(g){try{localStorage.setItem('jd-favGroups',JSON.stringify(g))}catch(e){}}
+function svcOptions(sel){return SERVICES.map(function(s){return '<option value="'+s.id+'"'+(s.id===sel?' selected':'')+'>'+esc(s.title)+' · '+money(s.price)+'</option>'}).join('')}
+btn.onclick=function(){
+ var cats=[...new Set(SERVICES.map(function(s){return s.cat}))];
+ var ov=openOverlay('<div class="fullpage"><div class="fp-head"><button class="icon-btn" data-close aria-label="返回">'+icon('back',20,2)+'</button><b style="font-size:17px">决策工具（演示数据）</b></div><div class="fp-body" id="jdtBody">'
+ // 1 budget reverse
+ +'<section class="glass jdt-sec" id="jdtBudget"><h3>1 · 预算反查推荐</h3><p class="muted">输入预算，只推荐起价不超预算的服务，按评分与单量排序。旧版只能手动筛选，无预算反查。</p>'
+ +'<div class="jdt-row"><input class="input" id="jdtBudgetIn" type="number" min="1" value="100" aria-label="预算元" style="width:120px"><select class="input" id="jdtBudgetCat" aria-label="分类"><option>全部</option>'+cats.map(function(c){return '<option>'+esc(c)+'</option>'}).join('')+'</select><button class="btn" id="jdtBudgetGo" style="min-height:44px">按预算推荐</button></div><div id="jdtBudgetOut"></div></section>'
+ // 2 compare
+ +'<section class="glass jdt-sec" id="jdtCompare"><h3>2 · 服务对比表</h3><p class="muted">任选 3 个服务并排对比价格/评分/周期/交付物，最低价与最高分高亮。旧版无对比。</p>'
+ +'<div class="jdt-row">'+[0,1,2].map(function(i){return '<select class="input jdt-cmp" aria-label="对比服务'+(i+1)+'" style="flex:1;min-width:140px">'+svcOptions(SERVICES[i].id)+'</select>'}).join('')+'<button class="btn" id="jdtCmpGo" style="min-height:44px">生成对比</button></div><div id="jdtCmpOut" style="overflow-x:auto"></div></section>'
+ // 3 distribution
+ +'<section class="glass jdt-sec" id="jdtDist"><h3>3 · 价格区间分布</h3><p class="muted">全部 280 个演示服务的起价分布与中位数，点区间看该档服务。旧版无价格统计。</p>'
+ +'<div class="jdt-row"><select class="input" id="jdtDistCat" aria-label="分布分类"><option>全部</option>'+cats.map(function(c){return '<option>'+esc(c)+'</option>'}).join('')+'</select><button class="btn" id="jdtDistGo" style="min-height:44px">查看分布</button></div><div id="jdtDistOut"></div></section>'
+ // 4 fav groups
+ +'<section class="glass jdt-sec" id="jdtGroups"><h3>4 · 收藏分组</h3><p class="muted">把服务存入自定义分组（如「答辩急用」），本机持久保存。旧版收藏只有一列。</p>'
+ +'<div class="jdt-row"><input class="input" id="jdtGroupName" placeholder="分组名，如 答辩急用" maxlength="20" style="flex:1;min-width:130px"><select class="input" id="jdtGroupSvc" aria-label="分组服务" style="flex:1;min-width:140px">'+svcOptions(SERVICES[0].id)+'</select><button class="btn" id="jdtGroupAdd" style="min-height:44px">加入分组</button></div><div id="jdtGroupOut"></div></section>'
+ // 5 export
+ +'<section class="glass jdt-sec" id="jdtExport"><h3>5 · 报价与订单导出</h3><p class="muted">把本机演示订单与需求报价导出为 Markdown 文件，可保存/转发核对。无真实支付。旧版无导出。</p>'
+ +'<div class="jdt-row"><button class="btn" id="jdtExportGo" style="min-height:44px">生成并下载导出文件</button><button class="btn ghost" id="jdtCopyGo" style="min-height:44px">复制导出文本</button></div><textarea class="input" id="jdtExportOut" rows="8" readonly aria-label="导出预览" style="width:100%"></textarea></section>'
+ +'</div></div>');
+ function q(s){return ov.querySelector(s)}
+ // budget
+ q('#jdtBudgetGo').onclick=function(){
+   var b=+q('#jdtBudgetIn').value,cat=q('#jdtBudgetCat').value,out=q('#jdtBudgetOut');
+   if(!b||b<=0){out.innerHTML='<p class="muted">请输入大于 0 的预算</p>';return}
+   var list=SERVICES.filter(function(s){return s.price<=b&&(cat==='全部'||s.cat===cat)})
+     .sort(function(a,c){return c.rating-a.rating||c.orders-a.orders});
+   out.innerHTML='<p>预算 '+money(b)+' 内共 <b id="jdtBudgetCount">'+list.length+'</b> 个服务，推荐前 '+Math.min(5,list.length)+'：</p>'
+     +list.slice(0,5).map(function(s){return '<div class="jdt-item"><b>'+esc(s.title)+'</b> · '+money(s.price)+' 起 · 评分 '+s.rating+' · '+s.orders+' 单 · '+esc(s.cycle||'')+'</div>'}).join('');
+ };
+ // compare
+ q('#jdtCmpGo').onclick=function(){
+   var ids=[...ov.querySelectorAll('.jdt-cmp')].map(function(s){return +s.value});
+   var list=ids.map(function(id){return SERVICES.find(function(s){return s.id===id})}).filter(Boolean);
+   var minP=Math.min.apply(null,list.map(function(s){return s.price})),maxR=Math.max.apply(null,list.map(function(s){return s.rating}));
+   var rows=[['起价',function(s){return money(s.price)}],['评分',function(s){return s.rating}],['已接单',function(s){return s.orders}],['分类/形态',function(s){return s.cat+' / '+(s.form||'')}],['周期',function(s){return s.cycle||''}],['难度',function(s){return s.level||''}],['协作',function(s){return s.collab||''}],['计价',function(s){return s.pricing||''}],['交付物',function(s){return (s.deliverables||[]).join('；')}]];
+   q('#jdtCmpOut').innerHTML='<table class="jdt-table" id="jdtCmpTable"><tr><th>项目</th>'+list.map(function(s){return '<th>'+esc(s.title)+'</th>'}).join('')+'</tr>'
+    +rows.map(function(r){return '<tr><th>'+r[0]+'</th>'+list.map(function(s){var cls=(r[0]==='起价'&&s.price===minP)||(r[0]==='评分'&&s.rating===maxR)?' class="jdt-best"':'';return '<td'+cls+'>'+esc(String(r[1](s)))+'</td>'}).join('')+'</tr>'}).join('')+'</table>';
+ };
+ // distribution
+ function drawDist(){
+   var cat=q('#jdtDistCat').value;
+   var list=SERVICES.filter(function(s){return cat==='全部'||s.cat===cat});
+   var prices=list.map(function(s){return s.price}).sort(function(a,b){return a-b});
+   var med=prices.length?prices[Math.floor(prices.length/2)]:0;
+   var buckets=[[0,50],[51,100],[101,150],[151,200],[201,300],[301,1e9]];
+   var counts=buckets.map(function(bk){return list.filter(function(s){return s.price>=bk[0]&&s.price<=bk[1]}).length});
+   var max=Math.max.apply(null,counts.concat([1]));
+   q('#jdtDistOut').innerHTML='<p>共 <b id="jdtDistTotal">'+list.length+'</b> 个 · 中位起价 <b>'+money(med)+'</b> · 最低 '+money(prices[0]||0)+' · 最高 '+money(prices[prices.length-1]||0)+'</p>'
+    +buckets.map(function(bk,i){var label=bk[1]>1e8?'301+':bk[0]+'–'+bk[1];
+      return '<button class="jdt-bar" data-bucket="'+i+'"><span style="width:70px">'+label+' 元</span><i style="width:'+Math.round(counts[i]/max*55)+'%"></i><b>'+counts[i]+' 个</b></button>'}).join('')
+    +'<div id="jdtBucketOut"></div>';
+   ov.querySelectorAll('[data-bucket]').forEach(function(el){el.onclick=function(){
+     var bk=buckets[+el.dataset.bucket];
+     var inB=list.filter(function(s){return s.price>=bk[0]&&s.price<=bk[1]});
+     q('#jdtBucketOut').innerHTML='<p>该区间共 <b>'+inB.length+'</b> 个，示例：</p>'+inB.slice(0,5).map(function(s){return '<div class="jdt-item">'+esc(s.title)+' · '+money(s.price)+'</div>'}).join('');
+   }});
+ }
+ q('#jdtDistGo').onclick=drawDist;
+ // groups
+ function drawGroups(){
+   var g=groups(),names=Object.keys(g);
+   q('#jdtGroupOut').innerHTML=names.length?names.map(function(n){
+     return '<div class="jdt-item"><b>'+esc(n)+'</b>（'+g[n].length+' 个）<br>'+g[n].map(function(id){var s=SERVICES.find(function(x){return x.id===id});return s?esc(s.title):''}).join('、')
+      +' <button class="jdt-btn" data-delgroup="'+esc(n)+'">删除分组</button></div>'}).join('')
+     :'<p class="muted">暂无分组，先在上方创建。</p>';
+   ov.querySelectorAll('[data-delgroup]').forEach(function(el){el.onclick=function(){var g2=groups();delete g2[el.dataset.delgroup];saveGroups(g2);drawGroups()}});
+ }
+ q('#jdtGroupAdd').onclick=function(){
+   var name=q('#jdtGroupName').value.trim(),id=+q('#jdtGroupSvc').value;
+   if(!name){toast('先填写分组名','x');return}
+   var g=groups();g[name]=g[name]||[];if(!g[name].includes(id))g[name].push(id);saveGroups(g);
+   if(state&&state.favs){state.favs.add(id);if(window.save2)save2()}
+   drawGroups();toast('已加入分组「'+name+'」');
+ };
+ drawGroups();
+ // export
+ function exportText(){
+   var lines=['# 接单工坊导出（演示数据，无真实支付）','导出时间：'+new Date().toLocaleString('zh-CN'),'','## 我的订单（'+state.orders.length+'）'];
+   state.orders.forEach(function(o){lines.push('- '+o.title+'｜'+((JD2.ORDER_STATUS[o.status]||[o.status])[0])+'｜'+money(o.amount)+'｜单号 '+(o.no||'')+'｜卖家 '+o.seller)});
+   lines.push('','## 需求与报价（'+state.demands.length+'）');
+   state.demands.forEach(function(d){lines.push('- '+d.title+'｜预算 '+money(d.budget)+'｜'+d.status+'｜报价 '+(d.quotes||[]).length+' 条');
+     (d.quotes||[]).forEach(function(qt){lines.push('  - '+qt.from+'：'+money(qt.amount)+'｜'+qt.cycle+'｜'+qt.status)})});
+   return lines.join('\n');
+ }
+ q('#jdtExportGo').onclick=function(){
+   var txt=exportText();q('#jdtExportOut').value=txt;
+   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:'text/markdown;charset=utf-8'}));
+   a.download='jiedan-export.md';document.body.appendChild(a);a.click();a.remove();
+   setTimeout(function(){URL.revokeObjectURL(a.href)},2000);toast('导出文件已生成');
+ };
+ q('#jdtCopyGo').onclick=function(){
+   var txt=exportText();q('#jdtExportOut').value=txt;
+   if(navigator.clipboard)navigator.clipboard.writeText(txt).then(function(){toast('已复制导出文本')},function(){toast('复制失败，请长按文本复制','x')});
+ };
+};
+})();
+</script>
 </body>
 </html>
